@@ -14,8 +14,11 @@ core-only tests, Windows x86 all-target Clippy with warnings denied, and a
 release build passed after restoring the external path. The release binary
 accepted the generic example through `--transport-only --check-config`.
 Tests used synthetic local peers and an offline configuration subprocess.
-They do not load WinDivert, start a client, or call an SDK service. Public CI
-and a live run of the new snapshot are still pending.
+They do not load WinDivert, start a client, or call an SDK service. The first
+public [CI run](https://github.com/Stalkore/stalkoreNetRedirect/actions/runs/46031623402)
+passed on 2026-11-27: the main job completed formatting, tests, and Clippy;
+the Windows x86 job completed tests, Clippy, and a release build. A live run
+of the new snapshot is still pending.
 
 A source-only scan found no embedded private keys, secret assignments, personal
 workspace paths, email addresses, or non-loopback IPv4 literals in the files
