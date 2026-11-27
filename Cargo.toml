@@ -1,0 +1,39 @@
+[package]
+name = "stalkore-net-redirect"
+version = "0.1.0"
+edition = "2021"
+description = "External Windows X-Kore transport compatible with Stalkore SDK client ownership"
+repository = "https://github.com/Stalkore/stalkoreNetRedirect"
+readme = "README.md"
+rust-version = "1.87"
+license = "MIT"
+publish = false
+
+[features]
+default = ["redirect"]
+redirect = ["dep:windows-sys"]
+
+[[bin]]
+name = "stalkore-net-redirect"
+path = "src/bin/stalkore-net-redirect.rs"
+required-features = ["redirect"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_System_LibraryLoader",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+panic = "abort"

@@ -1,0 +1,7 @@
+/target/
+*.pdb
+*.rs.bk
+/koreBridge.ini
+/clients/
+/reports/
+*.credential.clixml
