@@ -70,17 +70,36 @@ impl Divert {
                 return Err(context("WinDivertRecv", io::Error::last_os_error()));
             }
 
-            let bytes = &mut packet[..length as usize];
+            let received_length = length;
+            let length = usize::try_from(received_length).map_err(|_| {
+                context(
+                    "WinDivertRecv",
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "packet length does not fit usize",
+                    ),
+                )
+            })?;
+            if length > packet.len() {
+                return Err(context(
+                    "WinDivertRecv",
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "packet length exceeds the receive buffer",
+                    ),
+                ));
+            }
+            let bytes = &mut packet[..length];
             rewrite(bytes, &mut address, ports);
             unsafe {
-                (self.api.checksums)(bytes.as_mut_ptr().cast(), length, &mut address, 0);
+                (self.api.checksums)(bytes.as_mut_ptr().cast(), received_length, &mut address, 0);
             }
 
             let sent = unsafe {
                 (self.api.send)(
                     self.handle,
                     bytes.as_ptr().cast(),
-                    length,
+                    received_length,
                     std::ptr::null_mut(),
                     &address,
                 )
@@ -108,6 +127,18 @@ struct Api {
     checksums: ChecksumsFn,
 }
 
+struct ModuleGuard(HMODULE);
+
+impl Drop for ModuleGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                FreeLibrary(self.0);
+            }
+        }
+    }
+}
+
 impl Api {
     fn load(path: &Path) -> io::Result<Self> {
         let wide: Vec<u16> = path
@@ -123,15 +154,19 @@ impl Api {
             ));
         }
 
-        let loaded = unsafe {
-            Self {
-                module,
-                open: procedure(module, c"WinDivertOpen")?,
-                recv: procedure(module, c"WinDivertRecv")?,
-                send: procedure(module, c"WinDivertSend")?,
-                checksums: procedure(module, c"WinDivertHelperCalcChecksums")?,
-            }
+        let guard = ModuleGuard(module);
+        let open = unsafe { procedure(module, c"WinDivertOpen")? };
+        let recv = unsafe { procedure(module, c"WinDivertRecv")? };
+        let send = unsafe { procedure(module, c"WinDivertSend")? };
+        let checksums = unsafe { procedure(module, c"WinDivertHelperCalcChecksums")? };
+        let loaded = Self {
+            module: guard.0,
+            open,
+            recv,
+            send,
+            checksums,
         };
+        std::mem::forget(guard);
         Ok(loaded)
     }
 }
