@@ -33,6 +33,21 @@ Equal totals do not establish byte-for-byte identity. The private reports
 remain outside this repository. That run did not validate the new package,
 an SDK consumer plugin, or SDK-owned native movement.
 
+## Loopback transport budget — 2026-12-05
+
+The release `stalkore-transport-bench` exercised the current
+`Bridge` and `KoreLink` through a hidden local framed echo peer. With 100 samples, 10
+warmups and no injected peer delay, the measured p50 was 51.9–55.4 µs,
+p95 62.8–110.0 µs and p99 78.4–135.4 µs across the three payload sizes and
+both peer-side Nagle settings. A burst of 16 with a deliberately injected
+1 ms read delay measured p50 13.9–14.3 ms and p95 24.7–25.5 ms; the increase
+is the modeled peer queue, not a NetRedirect sleep.
+
+This establishes that the transport has no intentional per-packet wait on the
+loopback path. It does not measure WinDivert, the game, OpenKore parsing or AI.
+OpenKore's own `sleepTime` and main-loop work remain the decision-latency
+boundary and must be tuned and measured in the OpenKore profile.
+
 ## Open gates
 
 - Run a fresh controlled client session with continuous Send/Recv and reconnect.

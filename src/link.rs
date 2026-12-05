@@ -3,12 +3,12 @@
 //! OpenKore listens (`localhost:2350` unless `XKore_port` says otherwise) and the
 //! bridge connects to it, so this side is always the TCP client.
 
-use std::io;
+use std::io::{self, IoSlice};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, ToSocketAddrs};
 
-use crate::frame::{encode, Frame};
+use crate::frame::Frame;
 use crate::reader::FrameReader;
 
 pub struct KoreLink {
@@ -68,6 +68,39 @@ impl KoreLink {
                 "payload does not fit the frame's u16 length field",
             ));
         }
-        self.stream.write_all(&encode(kind, payload)).await
+
+        // Keep the header and payload as separate slices.  `encode` is still
+        // the public wire-format helper, but allocating and copying every
+        // frame here needlessly extends the OpenKore decision path.  A
+        // vectored write preserves the same byte stream while letting the
+        // kernel submit the small header and the packet body together.
+        let length = payload.len() as u16;
+        let header = [kind, length as u8, (length >> 8) as u8];
+        let mut header_offset = 0;
+        let mut payload_offset = 0;
+        while header_offset < header.len() || payload_offset < payload.len() {
+            let written = self
+                .stream
+                .write_vectored(&[
+                    IoSlice::new(&header[header_offset..]),
+                    IoSlice::new(&payload[payload_offset..]),
+                ])
+                .await?;
+            if written == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "OpenKore link accepted no frame bytes",
+                ));
+            }
+
+            let header_remaining = header.len() - header_offset;
+            if written < header_remaining {
+                header_offset += written;
+            } else {
+                header_offset = header.len();
+                payload_offset += written - header_remaining;
+            }
+        }
+        Ok(())
     }
 }
